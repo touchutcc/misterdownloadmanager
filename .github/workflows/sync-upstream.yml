@@ -1,0 +1,35 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    - cron: "0 * * * *" # ทุกชั่วโมง (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync with upstream
+        env:
+          UPSTREAM_REPO: anefzaoui/misterdownloadmanager
+          BRANCH: main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch upstream "${BRANCH}"
+
+          git checkout -B "${BRANCH}" "origin/${BRANCH}"
+          git merge --ff-only "upstream/${BRANCH}" || git merge --no-edit "upstream/${BRANCH}"
+
+          git push origin "${BRANCH}"
