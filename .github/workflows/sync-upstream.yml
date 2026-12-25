@@ -2,7 +2,7 @@ name: Sync Upstream
 
 on:
   schedule:
-    - cron: "0 * * * *" # ทุกชั่วโมง (UTC)
+    - cron: "0 14 * * *" #วันละ 1 ครั้ง = 00:00 น. เวลาไทย (3 ทุ่ม)
   workflow_dispatch:
 
 permissions:
