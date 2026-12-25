@@ -33,3 +33,5 @@ jobs:
           git merge --ff-only "upstream/${BRANCH}" || git merge --no-edit "upstream/${BRANCH}"
 
           git push origin "${BRANCH}"
+          git fetch upstream --tags
+          git push origin --tags
