@@ -1,0 +1,65 @@
+name: Mirror Upstream Releases
+
+on:
+  schedule:
+    - cron: "0 17 * * *" # วันละ 1 ครั้ง (00:00 น. เวลาไทย)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM_REPO: anefzaoui/misterdownloadmanager
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout fork with tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Sync tags from upstream
+        run: |
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git" || true
+          git fetch upstream --tags --force
+          git push origin --tags --force
+
+      - name: Mirror latest release assets
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/release-assets
+
+          RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/${UPSTREAM_REPO}/releases/latest")
+          TAG=$(echo "$RELEASE_JSON" | jq -r '.tag_name // empty')
+          if [ -z "$TAG" ]; then
+            echo "No published release found on upstream."
+            exit 0
+          fi
+
+          NAME=$(echo "$RELEASE_JSON" | jq -r '.name // empty')
+          BODY=$(echo "$RELEASE_JSON" | jq -r '.body // ""')
+          PRERELEASE=$(echo "$RELEASE_JSON" | jq -r '.prerelease')
+
+          # ข้ามถ้า Fork มี Release ของ tag นี้อยู่แล้ว
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists in fork."
+            exit 0
+          fi
+
+          echo "$RELEASE_JSON" | jq -r '.assets[].browser_download_url' | while read -r url; do
+            [ -n "$url" ] && curl -fsSL -L "$url" -o "/tmp/release-assets/$(basename "$url")"
+          done
+
+          CREATE_ARGS=(release create "$TAG" --title "${NAME:-$TAG}" --notes "$BODY")
+          if [ "$PRERELEASE" = "true" ]; then
+            CREATE_ARGS+=(--prerelease)
+          fi
+
+          if compgen -G "/tmp/release-assets/*" >/dev/null; then
+            gh "${CREATE_ARGS[@]}" /tmp/release-assets/*
+          else
+            gh "${CREATE_ARGS[@]}"
+          fi
